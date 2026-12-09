@@ -1,0 +1,8 @@
+{
+  "_readme": "Единственное место, где хранятся ссылки на свободные каталоги. После правки запустить: python3 tools/apply-catalogs.py. type: pdf — прямой файл (кнопка «Скачать каталог»), folder — облачная папка (кнопка «Открыть папку с каталогами»). url: null — ссылки ещё нет, на сайте показывается честное состояние без кнопки.",
+  "catalogs": [
+    {"key": "saf", "brand": "SAF", "url": null, "type": "folder", "version": null},
+    {"key": "whispy", "brand": "Whispy", "url": null, "type": "folder", "version": null},
+    {"key": "stoneglow", "brand": "Stoneglow", "url": null, "type": "folder", "version": null}
+  ]
+}
