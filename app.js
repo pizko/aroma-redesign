@@ -126,6 +126,32 @@ if (reducedMotion || !('IntersectionObserver' in window)) {
   revealItems.forEach((item) => revealObserver.observe(item));
 }
 
+const catalogGallery = document.querySelector('[data-catalog-gallery]');
+if (catalogGallery) {
+  const image = catalogGallery.querySelector('img');
+  const frames = [
+    [image.getAttribute('src'), image.alt],
+    ['assets/customer-diffuser.jpg', 'Аромадиффузор Stoneglow с упаковкой'],
+    ['assets/customer-gift-set.jpg', 'Подарочный набор ароматической продукции'],
+  ];
+  let current = 0;
+  catalogGallery.querySelector('.catalog-gallery-controls').hidden = false;
+  catalogGallery.querySelectorAll('[data-gallery-step]').forEach((button) => {
+    button.addEventListener('click', () => {
+      current = (current + Number(button.dataset.galleryStep) + frames.length) % frames.length;
+      [image.src, image.alt] = frames[current];
+      catalogGallery.querySelector('output').textContent = `${current + 1} / ${frames.length}`;
+    });
+  });
+}
+
+const formatChoices = [...document.querySelectorAll('.format-choice input')];
+const selectedFormats = () => formatChoices.filter((input) => input.checked).map((input) => input.value);
+const formatCount = document.querySelector('[data-format-count]');
+formatChoices.forEach((input) => input.addEventListener('change', () => {
+  formatCount.textContent = `Выбрано: ${selectedFormats().length}`;
+}));
+
 const inquiryButtons = [...document.querySelectorAll('[data-open-inquiry]')];
 
 if (inquiryButtons.length) {
@@ -137,16 +163,16 @@ if (inquiryButtons.length) {
       <button class="inquiry-close" type="button" aria-label="Закрыть анкету">×</button>
       <p class="eyebrow">Предварительный запрос</p>
       <h2 id="inquiry-title">Расскажите о задаче</h2>
-      <p>После заполнения откроется письмо с подготовленным текстом. Проверьте его и отправьте из своей почтовой программы.</p>
-      <form class="inquiry-form">
+      <p>Оставьте контакты и расскажите, какая продукция вам нужна.</p>
+      <form class="inquiry-form" method="post" action="inquiry.php">
         <label>Ваше имя<input name="name" autocomplete="name" required></label>
         <label>Компания<input name="company" autocomplete="organization"></label>
         <label>Телефон<input name="phone" type="tel" autocomplete="tel" required></label>
         <label>Электронная почта<input name="email" type="email" autocomplete="email"></label>
         <label class="field-wide">Что вас интересует<input name="interest" required></label>
         <label class="field-wide">Комментарий<textarea name="comment" placeholder="Категории, ориентировочный объём, задача проекта"></textarea></label>
-        <p class="inquiry-note">Сайт не принимает оплату и не отправляет данные автоматически.</p>
-        <button class="button button-dark" type="submit">Подготовить письмо</button>
+        <label hidden aria-hidden="true">Не заполняйте<input name="website" tabindex="-1" autocomplete="off"></label><p class="inquiry-note field-wide" role="status">Нажимая кнопку, вы передаёте контакты для ответа на ваш запрос.</p>
+        <button class="button button-dark" type="submit">Отправить заявку</button>
       </form>
     </div>`;
   document.body.append(inquiryDialog);
@@ -157,7 +183,8 @@ if (inquiryButtons.length) {
 
   inquiryButtons.forEach((button) => {
     button.addEventListener('click', () => {
-      interestField.value = button.dataset.interest || '';
+      const picks = button.hasAttribute('data-stm-selected') ? selectedFormats() : [];
+      interestField.value = picks.length ? `СТМ: ${picks.join(', ')}` : (button.dataset.interest || '');
       inquiryDialog.showModal();
       inquiryForm.elements.name.focus();
     });
@@ -168,22 +195,34 @@ if (inquiryButtons.length) {
     if (event.target === inquiryDialog) inquiryDialog.close();
   });
 
-  inquiryForm.addEventListener('submit', (event) => {
+  const phone = inquiryForm.elements.phone;
+  phone.addEventListener('input', () => phone.setCustomValidity(''));
+  inquiryForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const data = new FormData(inquiryForm);
-    const recipient = document.body.dataset.inquiryRecipient || 'info@opt-aroma.ru';
-    const interest = String(data.get('interest') || 'Запрос с сайта');
-    const subject = `Запрос с сайта: ${interest}`;
-    const body = [
-      `Имя: ${data.get('name') || ''}`,
-      `Компания: ${data.get('company') || ''}`,
-      `Телефон: ${data.get('phone') || ''}`,
-      `Email: ${data.get('email') || ''}`,
-      `Интерес: ${interest}`,
-      '',
-      `Комментарий: ${data.get('comment') || ''}`,
-    ].join('\n');
-    window.location.href = `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const compact = phone.value.trim().replace(/[\s().-]/g, '');
+    const russian = /^(?:\+7|7|8)[3489]\d{9}$/;
+    const international = /^\+(?!7)[1-9]\d{7,14}$/;
+    if (!russian.test(compact) && !international.test(compact)) {
+      phone.setCustomValidity('Введите полный номер, например +7 (915) 123-45-67.');
+      phone.reportValidity();
+      return;
+    }
+    const submit = inquiryForm.querySelector('[type="submit"]');
+    if (submit.disabled) return;
+    const status = inquiryForm.querySelector('[role="status"]');
+    submit.disabled = true;
+    status.textContent = 'Отправляем заявку…';
+    try {
+      const response = await fetch('inquiry.php', {method:'POST', body:new FormData(inquiryForm), headers:{'Accept':'application/json'}});
+      const result = await response.json();
+      status.textContent = result.message || 'Не удалось подтвердить отправку. Свяжитесь с нами по телефону.';
+      if (result.ok || result.partial) {
+        submit.textContent = 'Заявка принята';
+      } else { submit.disabled = false; }
+    } catch (_) {
+      status.textContent = 'Не удалось подтвердить отправку. Пожалуйста, свяжитесь с нами по телефону; не отправляйте заявку повторно, чтобы избежать дублирования.';
+      submit.disabled = false;
+    }
   });
 }
 
@@ -217,3 +256,14 @@ if (siteHeader) {
   }, { passive: true });
   syncHeader();
 }
+
+// Fixed return-to-top control; native anchor retains keyboard support.
+const backToTop = document.querySelector('.back-to-top');
+const updateBackToTop = () => { if(backToTop) backToTop.hidden = window.scrollY < 450; };
+window.addEventListener('scroll', updateBackToTop, {passive:true});
+updateBackToTop();
+backToTop?.addEventListener('click', (event) => {
+  event.preventDefault();
+  window.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' });
+  backToTop.blur();
+});
